@@ -42,6 +42,10 @@ FLAGS = {"VÉGÉTARIEN": "vegetarien", "VEGETARIEN": "vegetarien",
 ROW_GAP = 14.0        # pt: vertical gap that starts a new dish row
 BAND_TOL = 22.0       # pt: how far a page row may sit from a learned band
 CELL_TOL = 70.0       # pt: how far a word may sit from its column centre
+CACHE_MAX_AGE = timedelta(days=7)
+# A date outside every menu is asked again after this, so a new publication is found.
+MISS_MAX_AGE = timedelta(hours=24)
+MISSES_FILE = "misses.json"
 
 
 # ---------------------------------------------------------------- portal side
@@ -234,6 +238,13 @@ def _write_atomic(path: Path, data: bytes) -> None:
     os.replace(fh.name, path)
 
 
+def _is_fresh(fetched: str, max_age: timedelta) -> bool:
+    try:
+        return datetime.now() - datetime.fromisoformat(fetched) <= max_age
+    except (TypeError, ValueError):
+        return False
+
+
 def save(menu: dict[str, dict], pdf_bytes: bytes, source: dict[str, str], ref: date) -> Path:
     """Write the parsed JSON next to the PDF, named by the covered range."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -250,28 +261,40 @@ def save(menu: dict[str, dict], pdf_bytes: bytes, source: dict[str, str], ref: d
     return json_path
 
 
-def load_cache(days: list[str] | None = None, max_age_days: int = 7) -> dict | None:
-    """Newest cache entry covering every date in `days`, younger than max_age_days."""
-    if not CACHE_DIR.exists():
-        return None
-    best: dict | None = None
-    for path in sorted(CACHE_DIR.glob("menu_cantine_*.json")):
+def _fresh_caches() -> list[dict]:
+    """Every cached menu younger than CACHE_MAX_AGE, newest first."""
+    found: list[dict] = []
+    for path in CACHE_DIR.glob("menu_cantine_*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        have = data.get("days", {})
-        if days and not all(d in have for d in days):
-            continue
-        try:
-            age = (datetime.now() - datetime.fromisoformat(data.get("fetched", ""))).total_seconds() / 86400
-        except ValueError:
-            age = 999.0
-        if age > max_age_days:
-            continue
-        if best is None or data.get("fetched", "") > best.get("fetched", ""):
-            best = data
-    return best
+        if data.get("days") and _is_fresh(data.get("fetched", ""), CACHE_MAX_AGE):
+            found.append(data)
+    return sorted(found, key=lambda data: data["fetched"], reverse=True)
+
+
+def _cache_meta(cached: dict) -> dict:
+    return {**(cached.get("source") or {}), "fetched": cached.get("fetched"), "cache": True}
+
+
+def _covers(menu: dict[str, dict], key: str) -> bool:
+    # A menu answers for every date of its range: a weekend or a holiday inside it has no meal.
+    return min(menu) <= key <= max(menu)
+
+
+def _misses() -> dict[str, str]:
+    try:
+        return json.loads((CACHE_DIR / MISSES_FILE).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _record_miss(key: str) -> None:
+    misses = {day: at for day, at in _misses().items() if _is_fresh(at, MISS_MAX_AGE)}
+    misses[key] = datetime.now().isoformat(timespec="seconds")
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    _write_atomic(CACHE_DIR / MISSES_FILE, json.dumps(misses, indent=1).encode("utf-8"))
 
 
 # ------------------------------------------------------------------ public API
@@ -295,11 +318,8 @@ def _load_link(client, link: dict[str, str]) -> tuple[dict[str, dict], dict]:
 
 def fetch_calendar(client, refresh: bool = False) -> tuple[dict[str, dict], dict]:
     """Whole published calendar as {ISO date: meal}, plus its meta (cache or portal)."""
-    if not refresh:
-        cached = load_cache(None)
-        if cached:
-            return cached["days"], {**(cached.get("source") or {}),
-                                    "fetched": cached.get("fetched"), "cache": True}
+    if not refresh and (cached := _fresh_caches()):
+        return cached[0]["days"], _cache_meta(cached[0])
 
     last_error: Exception | None = None
     for link in reversed(_links(client)):  # the newest publication is listed last
@@ -311,17 +331,18 @@ def fetch_calendar(client, refresh: bool = False) -> tuple[dict[str, dict], dict
 
 
 def get_menu(client, on_date: date, refresh: bool = False) -> tuple[dict | None, dict]:
-    """One day's meal, from a fresh cache when possible, else from the portal.
+    """One day's meal (None when that day has none), from a fresh cache when possible, else from the portal.
 
     Every published menu is tried (newest first) so a date covered by the previous
-    publication still resolves: the portal keeps the old links listed.
+    publication still resolves: the portal can keep the old links listed.
     """
     key = on_date.isoformat()
     if not refresh:
-        cached = load_cache([key])
-        if cached:
-            return cached["days"][key], {**(cached.get("source") or {}),
-                                         "fetched": cached.get("fetched"), "cache": True}
+        for cached in _fresh_caches():
+            if _covers(cached["days"], key):
+                return cached["days"].get(key), _cache_meta(cached)
+        if _is_fresh(_misses().get(key, ""), MISS_MAX_AGE):
+            return None, {"label": "", "cache": True}
 
     last_error: Exception | None = None
     label = ""
@@ -332,8 +353,9 @@ def get_menu(client, on_date: date, refresh: bool = False) -> tuple[dict | None,
         except RuntimeError as exc:
             last_error = exc
             continue
-        if key in menu:
-            return menu[key], meta
+        if _covers(menu, key):
+            return menu.get(key), meta
     if last_error and not label:
         raise last_error
+    _record_miss(key)
     return None, {"label": label}

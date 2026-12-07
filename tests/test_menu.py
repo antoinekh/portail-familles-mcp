@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -37,6 +37,29 @@ def parsed() -> dict[str, dict]:
 def published_days(parsed) -> list[date]:
     # The PDF has no year: the parser picks it from today, so the tests read the dates back.
     return [date.fromisoformat(d) for d in parsed]
+
+
+@pytest.fixture
+def fast_parse(monkeypatch, parsed) -> None:
+    # The cache tests only count downloads: parsing the real PDF again would add 3 s per load.
+    monkeypatch.setattr(pdf_menu, "parse_pdf", lambda source, ref: dict(parsed))
+
+
+def test_a_day_without_meal_inside_the_menu_is_answered_from_the_cache(downloads, fast_parse, published_days):
+    saturday = next(d for d in (published_days[0] + timedelta(days=n) for n in range(7)) if d.weekday() == 5)
+    assert pdf_menu.get_menu(MenuPortal(), saturday)[0] is None
+    assert pdf_menu.get_menu(MenuPortal(), saturday)[0] is None
+    assert len(downloads) == 1
+
+
+def test_a_date_after_every_menu_is_downloaded_once_a_day(downloads, fast_parse, published_days):
+    later = published_days[-1] + timedelta(days=3)
+    assert pdf_menu.get_menu(MenuPortal(), later)[0] is None
+    assert pdf_menu.get_menu(MenuPortal(), later)[0] is None
+    assert len(downloads) == 1
+    # A menu published since then must still be found on request.
+    assert pdf_menu.get_menu(MenuPortal(), later, refresh=True)[0] is None
+    assert len(downloads) == 2
 
 
 def test_two_loads_at_the_same_time_do_not_share_a_file(monkeypatch, downloads, published_days):

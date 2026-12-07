@@ -122,12 +122,12 @@ The menus are **not** behind the restauration module: the account page carries p
 ```
 
 - `GET` on the permalink answers the PDF itself (`application/pdf`, no login needed: an anonymous `requests.get` works). The label is the only place the covered range is written; the PDF carries no year at all.
-- Old publications stay listed (on 2026-10-23: "menus mardi 1er septembre au vendredi 30 octobre" then "menus du 2 novembre au 31 décembre"), newest last. A date is resolved by trying the links newest first and keeping the first whose parse contains it.
+- Old publications can stay listed for a while, newest last (on 2026-10-23: "menus mardi 1er septembre au vendredi 30 octobre" then "menus du 2 novembre au 31 décembre"; on 2026-12-07 only "Menus du 2 novembre au 31 décembre" then "Menus vendredi 18 décembre"). A date is resolved by trying the links newest first and keeping the first menu whose date range covers it.
 - Layout: one page per week, five weekday columns, rows entrée / plat / garniture / laitage / dessert. `VÉGÉTARIEN` and `FÉRIÉ` are markers inside a column, not dishes.
 - Parsing must use word coordinates (`pdfplumber.extract_words`), never `pdftotext -layout`: a single empty cell (Friday 6 Nov 2026 has no entrée) shifts every following column of the text dump and silently attributes a dish to the wrong day.
 - Column anchors are the `Lundi..Vendredi` header centres; rows are grouped by vertical gap (14 pt) and snapped to five bands learned across every page of the document, so a page with a missing row does not shift the roles.
 - Traps met: `1er` has a lower baseline than its month word (superscript), so pairing adjacent words from a global sort drops 1 December; pair by proximity instead (same row ±6 pt, month word within 25 pt to the right). The last page can hold only four weekdays, and its `FÉRIÉ` marker (1 January, outside the menu) then sits beyond the last header: any date or flag more than 70 pt from a column centre must be dropped.
-- Cache: `~/.cache/portail-familles/menu_cantine_<first>_<last>.json` (days + source + `fetched`) next to the PDF. Fresh (< 7 days) cache answers without a login. Files are written to a temporary name then renamed, and the PDF is parsed from memory: the MCP SDK runs tool calls in threads, and a shared temporary file once gave a school day without a menu.
+- Cache: `~/.cache/portail-familles/menu_cantine_<first>_<last>.json` (days + source + `fetched`) next to the PDF. Fresh (< 7 days) cache answers without a login for every date between its first and last day: a weekend or a holiday inside that range has no meal. A date outside every menu goes in `misses.json` and is asked again after 24 hours, so a new publication is still found. Files are written to a temporary name then renamed, and the PDF is parsed from memory: the MCP SDK runs tool calls in threads, and a shared temporary file once gave a school day without a menu.
 
 ## Not mapped yet
 

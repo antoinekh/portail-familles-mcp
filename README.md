@@ -55,7 +55,7 @@ EOF
 chmod 600 ~/.config/portail-familles/config.env
 ```
 
-Le menu de la cantine est gardé en cache 7 jours dans `~/.cache/portail-familles/`. Les variables `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` et `XDG_STATE_HOME` déplacent ces dossiers.
+Le menu de la cantine est gardé en cache 7 jours dans `~/.cache/portail-familles/`. Une date hors de tout menu publié est redemandée au portail après 24 heures. Les variables `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` et `XDG_STATE_HOME` déplacent ces dossiers.
 
 ## Utilisation depuis un MCP client
 
