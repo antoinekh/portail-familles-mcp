@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from fakes import fixture, fixture_planning
 from portail_familles.model import Item, State, item_of, state_of
 from portail_familles.portal import (
+    PortalClient,
     PortalError,
     PortalRefused,
     cancel_entry,
@@ -23,7 +25,9 @@ from portail_familles.portal import (
 
 
 def test_list_rows_carry_span_place_and_state():
-    rows = {r.id: r for r in parse_list(fixture("list.json"))}
+    page, total = parse_list(fixture("list.json"))
+    assert total == 4
+    rows = {r.id: r for r in page}
     cancelled = rows["79343"]
     assert (cancelled.start, cancelled.end) == (date(2026, 11, 6), date(2026, 11, 6))
     assert cancelled.created == datetime(2026, 10, 24, 8, 51)
@@ -151,3 +155,19 @@ def test_state_of():
     assert state_of("Acceptee") is State.ACCEPTED
     assert state_of("presence AnnulationEnAttente") is State.CANCEL_PENDING
     assert state_of("presence") is State.UNKNOWN
+
+
+def test_list_rows_reads_every_page(monkeypatch):
+    monkeypatch.setenv("PORTAIL_FAMILLES_URL", "https://portal.test")
+    rows = json.loads(fixture("list.json"))["aaData"]
+    starts: list[int] = []
+
+    def page(proc: str, params: dict[str, str], action: str | None = None) -> str:
+        start, length = int(params["iDisplayStart"]), int(params["iDisplayLength"])
+        starts.append(start)
+        return json.dumps({"iTotalRecords": len(rows), "iTotalDisplayRecords": len(rows), "aaData": rows[start:start + length]})
+
+    client = PortalClient()
+    monkeypatch.setattr(client, "ajax", page)
+    assert [r.id for r in client.list_rows(3)] == ["79343", "79340", "79169", "77907"]
+    assert starts == [0, 3]

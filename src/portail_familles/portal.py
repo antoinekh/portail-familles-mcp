@@ -80,10 +80,12 @@ def _required(pattern: str, text: str, what: str, flags: int = 0) -> str:
     return html.unescape(m.group(1)).strip()
 
 
-def parse_list(body: str) -> list[ListRow]:
+def parse_list(body: str) -> tuple[list[ListRow], int]:
+    """One page of the reservation list, and the number of rows of the whole list."""
     try:
-        cells = json.loads(body)["aaData"]
-    except (ValueError, KeyError) as exc:
+        data = json.loads(body)
+        cells, total = data["aaData"], int(data["iTotalDisplayRecords"])
+    except (ValueError, KeyError, TypeError) as exc:
         raise PortalError(f"reservation list is not the DataTable JSON: {body[:200]}") from exc
     rows: list[ListRow] = []
     for c in cells:
@@ -100,7 +102,7 @@ def parse_list(body: str) -> list[ListRow]:
             periode=text_of(periode),
             state_label=html.unescape(state.group(1)) if state else text_of(c[5]),
         ))
-    return rows
+    return rows, total
 
 
 def parse_detail(resa_id: str, page: str) -> Reservation:
@@ -282,13 +284,19 @@ class PortalClient:
         self.action = form_action(page)
         return page
 
-    def list_rows(self, length: int = 200) -> list[ListRow]:
-        # Same JSON contract as the page's DataTable (fnServerDataPerso).
-        return parse_list(self.ajax("PG_GESTION_DATA_TABLE", {
-            "NomTable": "ResasCLSH", "Action": "FiltrageListe", "sEcho": "1", "iColumns": "7",
-            "iDisplayStart": "0", "iDisplayLength": str(length), "iSortingCols": "1",
-            "iSortCol_0": "1", "sSortDir_0": "desc", "sSearch": "", "bRegex": "false",
-        }))
+    def list_rows(self, page_size: int = 100) -> list[ListRow]:
+        """Every reservation of the account, newest first, read page by page."""
+        rows: list[ListRow] = []
+        while True:
+            # Same JSON contract as the page's DataTable (fnServerDataPerso).
+            page, total = parse_list(self.ajax("PG_GESTION_DATA_TABLE", {
+                "NomTable": "ResasCLSH", "Action": "FiltrageListe", "sEcho": "1", "iColumns": "7",
+                "iDisplayStart": str(len(rows)), "iDisplayLength": str(page_size), "iSortingCols": "1",
+                "iSortCol_0": "1", "sSortDir_0": "desc", "sSearch": "", "bRegex": "false",
+            }))
+            rows.extend(page)
+            if not page or len(rows) >= total:
+                return rows
 
     def _navigate(self, fields: dict[str, str]) -> str:
         # The account page's "loupe" and "Nouvelle réservation" buttons send this form.
