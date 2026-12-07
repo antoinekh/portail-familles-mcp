@@ -1,0 +1,12 @@
+INIT_REFERENT_CLSH	<style>
+ul.ListeUsagersCLSH{list-style-type: none;}
+ul.ListeUsagersCLSH li{
+font-weight:normal !important;
+font-size:1.2em !important;
+text-align:left;vertical-align:middle; 
+background-repeat:no-repeat;text-decoration:none;
+cursor:pointer;
+padding:3px;
+margin:2px;
+}
+</style><ul class='ListeUsagersCLSH' id='ListeUsagersInscriptionCLSH' style='display:none;'>Aucun usager à inscrire</ul><ul class='ListeUsagersCLSH' id='ListeUsagersResaCLSH' style='display:none;'><li class='enfant'  action='CREATION_RESA_CLSH'  idenfant='1234' idadherent='0' >MARTIN Lou</li></ul>

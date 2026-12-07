@@ -1,0 +1,6 @@
+VALIDE_PLANNING	<table class='tabPresences' ><thead><tr entete> <th class='colDate ui-state-default' > Date </th><th class='colDetailRubriques ui-state-default' > Votre demande </th></tr></thead><tbody><tr mois=''class='nouvellesemaine ui-widget-content'><td class='colDate ui-widget-content ' > ven.  18/12/2026</td><td class='colDetailRubriques  ui-widget-content'> <span class='' style='display:inline-block; width:100%;'> <li class='presence AnnulationEnAttente'><span class='librubrique'>REPAS ENFANT</span> <span class='ui-state-highlight ui-corner-all libAnnulation ui-priority-secondary' > Demande d'annulation </span></li></span></td></tr></tbody></table><div class='divMessageBas'><div class="" style="margin:5px; padding:5px;"><div class="ui-corner-all" style="padding:5px; " >
+<span style="float: left; margin-right: 0.3em;" class="ui-icon ui-icon-info"></span>
+<strong> Merci de vérifier les informations saisies avant de confirmer votre réservation. </strong>
+</div></div></div><script>
+gReservationValidePourEnreg = 1 ;
+</script>

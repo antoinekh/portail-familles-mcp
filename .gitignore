@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+.env
+config.env
+# Snapshots written by the extract command hold the account's reservations.
+portail-familles-details-*.json
