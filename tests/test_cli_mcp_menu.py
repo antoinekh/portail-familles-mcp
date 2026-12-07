@@ -61,7 +61,7 @@ def test_mcp_tools_and_item_schema():
 
 
 def test_menu_parser_on_the_published_pdf():
-    pdf = next(FIXTURES.glob("menu-*.pdf"))
+    pdf = FIXTURES / "menu-2026-11-02_2026-12-31.pdf"
     menu = pdf_menu.parse_pdf(Path(pdf), date(2026, 10, 26))
     assert len(menu) == 44
     # Friday 6 Nov has no entrée: a column shift would move a dish to the wrong day.

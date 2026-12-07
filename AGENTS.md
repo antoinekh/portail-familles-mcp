@@ -67,7 +67,7 @@ Any other error (settings, network, unknown portal page) is a CLI exit code 1 wi
 
 - Settings: `PORTAIL_FAMILLES_URL` (the town's portal, e.g. `https://<town>.portail-familles.net`), `PORTAIL_FAMILLES_EMAIL` and `PORTAIL_FAMILLES_PASSWORD`. Environment variables win; `~/.config/portail-familles/config.env` (`KEY=value` lines, `PORTAIL_FAMILLES_CONFIG` changes the path) fills the rest. Never print the credentials.
 - Python 3.12 or later with `uv`. Tests: `uv run pytest`; lint: `uv run ruff check`. The tests never call the portal: recorded portal pages are in `tests/fixtures/`.
-- Menu cache: `~/.cache/portail-familles/`. A cache younger than 7 days answers without a login, also for a weekend or holiday inside the menu (`menu: null`). A date outside every menu is asked again after 24 hours. `refresh=true` (CLI `--refresh`) downloads the menus again.
+- Menu cache: `~/.cache/portail-familles/`. A cache younger than 7 days answers without a login, also for a weekend or holiday inside the menu (`menu: null`). A date outside every menu is asked again after 24 hours. `refresh=true` (CLI `--refresh`) downloads the menus again. A menu that cannot be downloaded is an error, never `published: false`.
 
 ## Code layout
 

@@ -48,6 +48,10 @@ MISS_MAX_AGE = timedelta(hours=24)
 MISSES_FILE = "misses.json"
 
 
+class NotAWeeklyMenu(RuntimeError):
+    """A published PDF without the weekly grid, such as the menu of one special day."""
+
+
 # ---------------------------------------------------------------- portal side
 
 def menu_links(page: str) -> list[dict[str, str]]:
@@ -311,7 +315,7 @@ def _load_link(client, link: dict[str, str]) -> tuple[dict[str, dict], dict]:
     pdf = download(client.session, link["url"])
     menu = parse_pdf(io.BytesIO(pdf), date.today())
     if not menu:
-        raise RuntimeError(f"menu '{link['label']}' parsed to nothing")
+        raise NotAWeeklyMenu(f"menu '{link['label']}' parsed to nothing")
     save(menu, pdf, link, date.today())
     return menu, {**link, "fetched": datetime.now().isoformat(timespec="seconds"), "cache": False}
 
@@ -344,18 +348,19 @@ def get_menu(client, on_date: date, refresh: bool = False) -> tuple[dict | None,
         if _is_fresh(_misses().get(key, ""), MISS_MAX_AGE):
             return None, {"label": "", "cache": True}
 
-    last_error: Exception | None = None
-    label = ""
+    errors: list[str] = []
     for link in reversed(_links(client)):
-        label = link["label"]
         try:
             menu, meta = _load_link(client, link)
+        except NotAWeeklyMenu:
+            continue
         except RuntimeError as exc:
-            last_error = exc
+            errors.append(f"{link['label']}: {exc}")
             continue
         if _covers(menu, key):
             return menu.get(key), meta
-    if last_error and not label:
-        raise last_error
+    if errors:
+        # A menu that could not be downloaded may hold this date: "no menu" would be a guess.
+        raise RuntimeError(f"no downloaded menu covers {key}; failed: {'; '.join(errors)}")
     _record_miss(key)
-    return None, {"label": label}
+    return None, {"label": "", "cache": False}
