@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from portail_familles.config import CACHE_DIR
+from portail_familles.model import portal_today
 
 MONTHS = {
     "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5,
@@ -313,10 +314,11 @@ def _links(client) -> list[dict[str, str]]:
 def _load_link(client, link: dict[str, str]) -> tuple[dict[str, dict], dict]:
     """Download + parse + cache one published menu."""
     pdf = download(client.session, link["url"])
-    menu = parse_pdf(io.BytesIO(pdf), date.today())
+    today = portal_today()
+    menu = parse_pdf(io.BytesIO(pdf), today)
     if not menu:
         raise NotAWeeklyMenu(f"menu '{link['label']}' parsed to nothing")
-    save(menu, pdf, link, date.today())
+    save(menu, pdf, link, today)
     return menu, {**link, "fetched": datetime.now().isoformat(timespec="seconds"), "cache": False}
 
 

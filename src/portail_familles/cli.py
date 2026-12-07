@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from portail_familles import config, service
-from portail_familles.model import Item
+from portail_familles.model import Item, portal_today
 from portail_familles.portal import PortalClient
 
 
 def parse_day(text: str) -> date:
     if text == "today":
-        return date.today()
+        return portal_today()
     try:
         return date.fromisoformat(text)
     except ValueError as exc:

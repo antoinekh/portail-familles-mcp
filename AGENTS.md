@@ -25,7 +25,7 @@ Use the MCP server first. Use the CLI when no MCP client is available. Both call
 
 - **Items**: `repas`, `repas-panier`, `garderie-matin`, `garderie-soir`, `journee`, `matin`, `apres-midi`. An item the code does not know has `item: null` and keeps its portal `label`.
 - **States**: `accepted`, `pending`, `refused`, `cancelled`, `cancel-pending`, `unknown`. `booked` is true only for `accepted` and `pending`. A cancelled presence stays in the output with `booked: false`; never count it as a booking.
-- **Dates**: ISO `YYYY-MM-DD`. A week is Monday to Sunday. `deadline` is the last day to change or cancel a presence, when the portal shows one.
+- **Dates**: ISO `YYYY-MM-DD`. A week is Monday to Sunday. "Today" (the past-date limit, `--weeks`, CLI `today`) is the date in France (`Europe/Paris`), whatever the time zone of the machine. `deadline` is the last day to change or cancel a presence, when the portal shows one.
 - **Places**: `accueil` is `PERISCOLAIRE` (school days: meal, evening care), `MERCREDIS` (Wednesdays), or `PETITES VACANCES` (holidays). A period label ending in `KIKIS` is the youngest group of the leisure center.
 
 ## Book and cancel

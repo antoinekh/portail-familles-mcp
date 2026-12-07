@@ -11,6 +11,7 @@ dependencies = [
     "mcp>=2.3.0",
     "pdfplumber>=0.11.10",
     "requests>=2.34.2",
+    "tzdata>=2025.2",
 ]
 
 [project.scripts]

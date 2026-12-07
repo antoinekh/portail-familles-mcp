@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from portail_familles import config
-from portail_familles.model import Cell, Child, Item, ListRow, Period, Planning, Presence, Recap, Reservation, State, to_json
+from portail_familles.model import Cell, Child, Item, ListRow, Period, Planning, Presence, Recap, Reservation, State, portal_today, to_json
 from portail_familles.portal import PortalError, PortalRefused, cancel_entry, new_entry
 
 WEEKDAYS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -101,7 +101,8 @@ class Outcome:
 
 def week_window(first: int, last: int | None = None, today: date | None = None) -> tuple[date, date]:
     """Monday of week `first` to Sunday of week `last`, counted from the current week."""
-    monday = (today or date.today()) - timedelta(days=(today or date.today()).weekday())
+    today = today or portal_today()
+    monday = today - timedelta(days=today.weekday())
     last = first if last is None else last
     return monday + timedelta(weeks=first), monday + timedelta(weeks=last, days=6)
 
@@ -179,7 +180,7 @@ def extract(client: Portal) -> dict[str, Any]:
     for row in rows:
         details.append(client.reservation(row.id))
         time.sleep(DETAIL_PAUSE)
-    return to_json({"extracted": date.today(), "total": len(details), "reservations": details})
+    return to_json({"extracted": portal_today(), "total": len(details), "reservations": details})
 
 
 def menu(client: Portal, day: date | None = None, refresh: bool = False) -> dict[str, Any]:
@@ -264,7 +265,7 @@ def _survey(client: Portal) -> dict[str, Planning]:
 def book(client: Portal, days: list[date], items: list[Item], commit: bool = False, today: date | None = None) -> Outcome:
     """Book free slots. Dry run unless commit is true; already booked slots are left alone."""
     days, items = sorted(set(days)), list(dict.fromkeys(items))
-    if problem := _check_request("book", days, items, commit, today or date.today()):
+    if problem := _check_request("book", days, items, commit, today or portal_today()):
         return Outcome("book", commit, Status.REJECTED, problem)
 
     plannings = _survey(client)
@@ -301,7 +302,7 @@ def book(client: Portal, days: list[date], items: list[Item], commit: bool = Fal
 def cancel(client: Portal, days: list[date], items: list[Item], commit: bool = False, today: date | None = None) -> Outcome:
     """Cancel booked slots. Dry run unless commit is true; slots that are not booked are left alone."""
     days, items = sorted(set(days)), list(dict.fromkeys(items))
-    if problem := _check_request("cancel", days, items, commit, today or date.today()):
+    if problem := _check_request("cancel", days, items, commit, today or portal_today()):
         return Outcome("cancel", commit, Status.REJECTED, problem)
 
     plannings = _survey(client)

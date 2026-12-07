@@ -1,12 +1,12 @@
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from fakes import FakePortal
 from portail_familles import service
-from portail_familles.model import Item, State
+from portail_familles.model import Item, State, portal_today
 from portail_familles.service import RequestResult, Status
 
 TODAY = date(2026, 10, 26)
@@ -229,3 +229,19 @@ def test_a_slot_in_an_unknown_state_is_never_guessed(action):
     assert outcome.status is Status.REJECTED
     assert outcome.requests[0].result is RequestResult.AMBIGUOUS
     assert portal.staged == []
+
+
+@pytest.mark.parametrize(("now", "french_day"), [
+    (datetime(2026, 12, 6, 23, 30, tzinfo=UTC), date(2026, 12, 7)),
+    (datetime(2026, 7, 1, 22, 30, tzinfo=UTC), date(2026, 7, 2)),
+    (datetime(2026, 7, 1, 21, 30, tzinfo=UTC), date(2026, 7, 1)),
+])
+def test_today_is_the_french_date_whatever_the_machine_time_zone(now, french_day):
+    assert portal_today(now) == french_day
+
+
+def test_this_week_and_the_past_follow_the_french_date(monkeypatch):
+    monkeypatch.setattr(service, "portal_today", lambda: date(2026, 12, 7))
+    assert service.week_window(0) == (date(2026, 12, 7), date(2026, 12, 13))
+    outcome = service.book(FakePortal(), [date(2026, 12, 6)], [Item.REPAS])
+    assert outcome.status is Status.REJECTED and "dates in the past: 2026-12-06" in outcome.message

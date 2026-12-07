@@ -6,6 +6,14 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum, StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
+
+# The portal books French days: the machine that runs the tool can be in another time zone.
+PORTAL_TIMEZONE = ZoneInfo("Europe/Paris")
+
+
+def portal_today(now: datetime | None = None) -> date:
+    return (now or datetime.now(PORTAL_TIMEZONE)).astimezone(PORTAL_TIMEZONE).date()
 
 
 class Item(StrEnum):
