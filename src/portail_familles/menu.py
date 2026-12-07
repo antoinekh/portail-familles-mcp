@@ -18,11 +18,15 @@ Parsing notes (do not regress these):
 from __future__ import annotations
 
 import html
+import io
 import json
+import os
 import re
+import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import BinaryIO
 
 from portail_familles.config import CACHE_DIR
 
@@ -173,13 +177,13 @@ def _cell(group: list[dict], centre: float) -> str:
     ))
 
 
-def parse_pdf(path: Path, ref: date) -> dict[str, dict]:
+def parse_pdf(source: Path | BinaryIO, ref: date) -> dict[str, dict]:
     """{ISO date: {entree, plat, garniture, laitage, dessert, vegetarien, ferie}}."""
     import pdfplumber
 
     infos: list[PageInfo] = []
     flags_per_page: list[dict[str, set[str]]] = []
-    with pdfplumber.open(str(path)) as pdf:
+    with pdfplumber.open(source) as pdf:
         for page in pdf.pages:
             words = page.extract_words(use_text_flow=False)
             info = _inspect_page(words, ref)
@@ -223,19 +227,26 @@ def parse_pdf(path: Path, ref: date) -> dict[str, dict]:
 
 # --------------------------------------------------------------------- cache
 
+def _write_atomic(path: Path, data: bytes) -> None:
+    # A tool call in another thread must never read a half-written file.
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", delete=False) as fh:
+        fh.write(data)
+    os.replace(fh.name, path)
+
+
 def save(menu: dict[str, dict], pdf_bytes: bytes, source: dict[str, str], ref: date) -> Path:
     """Write the parsed JSON next to the PDF, named by the covered range."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     days = sorted(menu)
     stem = f"menu_cantine_{days[0]}_{days[-1]}"
-    (CACHE_DIR / f"{stem}.pdf").write_bytes(pdf_bytes)
+    _write_atomic(CACHE_DIR / f"{stem}.pdf", pdf_bytes)
     json_path = CACHE_DIR / f"{stem}.json"
-    json_path.write_text(json.dumps({
+    _write_atomic(json_path, json.dumps({
         "source": source,
         "fetched": datetime.now().isoformat(timespec="seconds"),
         "parsed_for": ref.isoformat(),
         "days": menu,
-    }, ensure_ascii=False, indent=1), encoding="utf-8")
+    }, ensure_ascii=False, indent=1).encode("utf-8"))
     return json_path
 
 
@@ -275,13 +286,7 @@ def _links(client) -> list[dict[str, str]]:
 def _load_link(client, link: dict[str, str]) -> tuple[dict[str, dict], dict]:
     """Download + parse + cache one published menu."""
     pdf = download(client.session, link["url"])
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = CACHE_DIR / "_incoming.pdf"
-    tmp.write_bytes(pdf)
-    try:
-        menu = parse_pdf(tmp, date.today())
-    finally:
-        tmp.unlink(missing_ok=True)
+    menu = parse_pdf(io.BytesIO(pdf), date.today())
     if not menu:
         raise RuntimeError(f"menu '{link['label']}' parsed to nothing")
     save(menu, pdf, link, date.today())
