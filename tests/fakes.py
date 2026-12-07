@@ -35,9 +35,15 @@ class FakePortal:
         self.commit_answer: tuple[bool, str | None] = (True, "79999")
         self.commit_error = False
         self._pending: dict[str, list[str]] = {}
+        self.page = "account page"
+        self.logged_in_page = ""
 
     def login(self) -> str:
-        return "account page"
+        self.logged_in_page = self.page
+        return self.page
+
+    def account_page(self) -> str:
+        return self.logged_in_page or self.login()
 
     def list_rows(self) -> list[ListRow]:
         return [ListRow("1", "000001", datetime(2026, 1, 1), None, None, "PERISCOLAIRE", "fake", "Réservation acceptée")]

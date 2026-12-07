@@ -2,8 +2,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from fakes import FIXTURES
+from fakes import FIXTURES, FakePortal
 from portail_familles import menu as pdf_menu
+from portail_familles import service
 
 PDF = FIXTURES / "menu-2026-11-02_2026-12-31.pdf"
 SPECIAL_DAY_PDF = FIXTURES / "menu-special-day.pdf"
@@ -18,6 +19,9 @@ class MenuPortal:
         self.page = page
 
     def login(self) -> str:
+        return self.page
+
+    def account_page(self) -> str:
         return self.page
 
 
@@ -97,3 +101,24 @@ def test_a_published_pdf_without_the_weekly_grid_does_not_hide_the_answer(monkey
     portal = MenuPortal(ACCOUNT_PAGE + SPECIAL_DAY_LINK)
     assert pdf_menu.get_menu(portal, published_days[-1] + timedelta(days=3))[0] is None
     assert pdf_menu.get_menu(portal, published_days[1], refresh=True)[0]["plat"]
+
+
+class CountingPortal(FakePortal):
+    session = None
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.page = ACCOUNT_PAGE
+        self.logins = 0
+
+    def login(self) -> str:
+        self.logins += 1
+        return super().login()
+
+
+def test_get_day_logs_in_once_for_the_bookings_and_the_menu(monkeypatch, downloads, fast_parse, published_days):
+    monkeypatch.setattr(service, "DETAIL_PAUSE", 0)
+    portal = CountingPortal()
+    view = service.day_view(portal, published_days[1])
+    assert view["menu"]["published"] is True
+    assert portal.logins == 1

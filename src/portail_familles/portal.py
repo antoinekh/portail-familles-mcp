@@ -253,6 +253,7 @@ class PortalClient:
         self.session = TimeoutSession()
         self.session.headers["User-Agent"] = UA
         self.action = ""
+        self._account_page = ""
 
     def _decode(self, resp: requests.Response) -> str:
         if "ERR_BAD_CONTEXT_INVALID" in resp.headers.get("WebDevError", ""):
@@ -282,7 +283,12 @@ class PortalClient:
             raise PortalError(f"login failed: {text_of(body)[:200]}")
         page = self._get(self.base + index_action + "?LK_AFFICHE_PAGE")
         self.action = form_action(page)
+        self._account_page = page
         return page
+
+    def account_page(self) -> str:
+        """Account page of the last login: its menu permalinks need no session, so one login serves the whole call."""
+        return self._account_page or self.login()
 
     def list_rows(self, page_size: int = 100) -> list[ListRow]:
         """Every reservation of the account, newest first, read page by page."""

@@ -121,7 +121,7 @@ The menus are **not** behind the restauration module: the account page carries p
   Menus du 2 novembre au 31 décembre</a>
 ```
 
-- `GET` on the permalink answers the PDF itself (`application/pdf`, no login needed: an anonymous `requests.get` works). The label is the only place the covered range is written; the PDF carries no year at all.
+- `GET` on the permalink answers the PDF itself (`application/pdf`, no login needed: an anonymous `requests.get` works). So the links come from the account page of the tool call's last login (`PortalClient.account_page()`): `get_day` reads the bookings and the menu with one login. The write path keeps its extra logins on purpose: a fresh context for each staged group, and a fresh session for the read-back. The label is the only place the covered range is written; the PDF carries no year at all.
 - Old publications can stay listed for a while, newest last (on 2026-10-23: "menus mardi 1er septembre au vendredi 30 octobre" then "menus du 2 novembre au 31 décembre"; on 2026-12-07 only "Menus du 2 novembre au 31 décembre" then "Menus vendredi 18 décembre"). A date is resolved by trying the links newest first and keeping the first menu whose date range covers it.
 - Layout: one page per week, five weekday columns, rows entrée / plat / garniture / laitage / dessert. `VÉGÉTARIEN` and `FÉRIÉ` are markers inside a column, not dishes.
 - Parsing must use word coordinates (`pdfplumber.extract_words`), never `pdftotext -layout`: a single empty cell (Friday 6 Nov 2026 has no entrée) shifts every following column of the text dump and silently attributes a dish to the wrong day.

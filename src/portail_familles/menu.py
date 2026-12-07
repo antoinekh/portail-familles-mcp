@@ -305,7 +305,7 @@ def _record_miss(key: str) -> None:
 # ------------------------------------------------------------------ public API
 
 def _links(client) -> list[dict[str, str]]:
-    links = menu_links(client.login())
+    links = menu_links(client.account_page())
     if not links:
         raise RuntimeError("no menu link found on the account page")
     return links
