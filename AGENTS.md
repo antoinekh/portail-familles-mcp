@@ -35,7 +35,7 @@ Use the MCP server first. Use the CLI when no MCP client is available. Both call
 What the code does, in order:
 
 1. **Limits**: at most 10 dates per call, no date in the past, no date more than 180 days ahead. `repas-panier` (allergic children only) is never booked or cancelled by an agent. With `PORTAIL_FAMILLES_READ_ONLY=1`, every commit is rejected.
-2. **Survey**: it reads the planning of every open period. Each date and item must exist in exactly one period. For `book`, an already booked slot is skipped. For `cancel`, a slot that is not booked is skipped. If any request is not offered, the whole call is rejected and nothing is sent.
+2. **Survey**: it reads the planning of every open period. Each date and item must exist in exactly one period. A slot counts as booked only when its presence is `accepted` or `pending`. For `book`, a booked slot is skipped, and a slot held by a presence that is not booked (`refused`, `cancelled`, `cancel-pending`) is `not-free`. For `cancel`, a slot that is not booked is skipped. A slot in the `unknown` state is `ambiguous`. If any request is `not-offered`, `not-free` or `ambiguous`, the whole call is rejected and nothing is sent.
 3. **Staging**: for each period (book) or each owning reservation (cancel), it opens a fresh context, reads the slots again, and sends them to the validation step. The portal accepts any date at this step, so the code requires the portal recap to list exactly the requested dates and items.
 4. **Commit** (only with `commit=true`): it saves, writes a line to `~/.local/state/portail-familles/mutations.jsonl` (`PORTAIL_FAMILLES_LOG_DIR` changes the folder), then logs in again and reads every requested slot back. If the commit answer is an error or cannot be read, the read-back still decides: the result is never "nothing saved" once a commit was sent.
 
@@ -48,12 +48,12 @@ Result `status`:
 | `dry-run-ok` | The portal accepted the request. Nothing was saved. | 0 | Ask the user to confirm, then call again with `commit=true`. |
 | `nothing-to-do` | Every slot is already in the wanted state. | 0 | Tell the user. |
 | `confirmed` | Saved, and read back from the portal. | 0 | Tell the user, with `committed_reservations`. |
-| `rejected` | A limit, or a slot that is not offered. Nothing was sent. | 2 | Read `message` and `requests[].result`. |
+| `rejected` | A limit, or a slot that is not offered, not free or ambiguous. Nothing was sent. | 2 | Read `message` and `requests[].result`. |
 | `refused` | The portal or the recap check said no. Nothing was saved. | 2 | Tell the user the `message` (for example a passed deadline). |
 | `unverified` | Saved, but the read-back does not match. | 3 | Tell the user to check the portal. Do not retry. |
 | `partial` | Some groups were saved, then an error stopped the rest. | 3 | Tell the user what is in `committed_reservations`. Do not retry. |
 
-`requests[].result` gives each date and item: `to-book`, `to-cancel`, `already-booked`, `not-booked`, `not-offered`, `ambiguous`.
+`requests[].result` gives each date and item: `to-book`, `to-cancel`, `already-booked`, `not-booked`, `not-offered`, `not-free`, `ambiguous`. `requests[].state` gives the state of the presence that holds the slot.
 
 Any other error (settings, network, unknown portal page) is a CLI exit code 1 with `{"error": ..., "type": ...}` on stdout, or an MCP tool error.
 

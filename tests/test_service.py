@@ -182,3 +182,50 @@ def test_bookings_count_only_live_presences():
 def test_week_window_is_monday_to_sunday():
     assert service.week_window(0, today=TODAY) == (date(2026, 10, 26), date(2026, 11, 1))
     assert service.week_window(1, 2, today=date(2026, 10, 29)) == (date(2026, 11, 2), date(2026, 11, 15))
+
+
+def set_slot_state(portal: FakePortal, day: date, item: Item, state: State) -> None:
+    """Give an existing presence of the recorded planning another state, as the portal would show it."""
+    planning = portal.plannings["558"]
+    portal.plannings["558"] = replace(planning, cells=tuple(
+        replace(c, state=state) if (c.day, c.item) == (day, item) else c for c in planning.cells
+    ))
+
+
+@pytest.mark.parametrize("state", [State.CANCEL_PENDING, State.REFUSED, State.CANCELLED])
+def test_cancel_skips_a_presence_that_is_not_booked(state):
+    portal = FakePortal()
+    set_slot_state(portal, date(2026, 11, 2), Item.REPAS, state)
+    outcome = service.cancel(portal, [date(2026, 11, 2)], [Item.REPAS], today=TODAY)
+    assert outcome.status is Status.NOTHING_TO_DO
+    assert outcome.requests[0].result is RequestResult.NOT_BOOKED
+    assert outcome.requests[0].state == state
+    assert portal.staged == []
+
+
+def test_cancel_of_a_pending_presence_goes_through():
+    portal = FakePortal()
+    set_slot_state(portal, date(2026, 11, 2), Item.REPAS, State.PENDING)
+    outcome = service.cancel(portal, [date(2026, 11, 2)], [Item.REPAS], today=TODAY)
+    assert outcome.status is Status.DRY_RUN_OK
+    assert outcome.requests[0].result is RequestResult.TO_CANCEL
+
+
+@pytest.mark.parametrize("state", [State.CANCEL_PENDING, State.REFUSED, State.CANCELLED])
+def test_book_of_a_slot_held_by_a_presence_that_is_not_booked_is_rejected(state):
+    portal = FakePortal()
+    set_slot_state(portal, date(2026, 11, 2), Item.REPAS, state)
+    outcome = service.book(portal, [date(2026, 11, 2)], [Item.REPAS], today=TODAY)
+    assert outcome.status is Status.REJECTED
+    assert outcome.requests[0].result is RequestResult.NOT_FREE
+    assert portal.staged == []
+
+
+@pytest.mark.parametrize("action", [service.book, service.cancel])
+def test_a_slot_in_an_unknown_state_is_never_guessed(action):
+    portal = FakePortal()
+    set_slot_state(portal, date(2026, 11, 2), Item.REPAS, State.UNKNOWN)
+    outcome = action(portal, [date(2026, 11, 2)], [Item.REPAS], today=TODAY)
+    assert outcome.status is Status.REJECTED
+    assert outcome.requests[0].result is RequestResult.AMBIGUOUS
+    assert portal.staged == []

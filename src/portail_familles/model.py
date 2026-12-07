@@ -142,6 +142,11 @@ class Cell:
     def free(self) -> bool:
         return self.portal_id == "0" and self.presence_id == "0"
 
+    @property
+    def booked(self) -> bool:
+        # A slot can hold a presence that does not count: refused, cancelled, or a cancel in progress.
+        return not self.free and self.state in BOOKED_STATES
+
 
 @dataclass(frozen=True)
 class Planning:

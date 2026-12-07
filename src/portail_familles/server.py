@@ -65,8 +65,8 @@ def list_reservations() -> dict[str, Any]:
 def book(days: list[date], items: list[Item], commit: bool = False) -> dict[str, Any]:
     """Book items on days. Dry run unless commit is true. Already booked slots are skipped (idempotent).
 
-    Status: dry-run-ok, nothing-to-do, confirmed (read back), rejected (limits or a slot not offered,
-    nothing sent), refused (portal said no, nothing saved), unverified or partial (report to the user).
+    Status: dry-run-ok, nothing-to-do, confirmed (read back), rejected (limits, or a slot not offered,
+    not free or ambiguous: nothing sent), refused (portal said no, nothing saved), unverified or partial (report to the user).
     """
     return service.book(PortalClient(), days, items, commit=commit).as_json()
 

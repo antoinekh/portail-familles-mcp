@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from portail_familles import config
-from portail_familles.model import Cell, Child, Item, ListRow, Period, Planning, Presence, Recap, Reservation, to_json
+from portail_familles.model import Cell, Child, Item, ListRow, Period, Planning, Presence, Recap, Reservation, State, to_json
 from portail_familles.portal import PortalError, PortalRefused, cancel_entry, new_entry
 
 WEEKDAYS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -53,9 +53,12 @@ class RequestResult(StrEnum):
     ALREADY_BOOKED = "already-booked"
     NOT_BOOKED = "not-booked"
     NOT_OFFERED = "not-offered"
-    NOT_ALLOWED = "not-allowed"
+    NOT_FREE = "not-free"
     AMBIGUOUS = "ambiguous"
 
+
+# One of these results stops the whole call before anything is sent.
+BLOCKING_RESULTS = frozenset({RequestResult.NOT_OFFERED, RequestResult.NOT_FREE, RequestResult.AMBIGUOUS})
 
 EXIT_CODES = {
     Status.DRY_RUN_OK: 0,
@@ -152,7 +155,7 @@ def offer(client: Portal, start: date, end: date) -> dict[str, Any]:
         for cell in client.load_period(action, period.id).cells:
             if start <= cell.day <= end:
                 by_day[cell.day].append({
-                    "item": cell.item, "label": cell.label, "free": cell.free,
+                    "item": cell.item, "label": cell.label, "free": cell.free, "booked": cell.booked,
                     "state": cell.state, "reservation": cell.owner_numero,
                     "bookable": cell.free and cell.item in BOOKABLE_ITEMS,
                     "period_id": period.id, "periode": period.label, "accueil": period.accueil,
@@ -274,15 +277,19 @@ def book(client: Portal, days: list[date], items: list[Item], commit: bool = Fal
                 lines.append(RequestLine(day, item, RequestResult.NOT_OFFERED))
             elif len(matches) > 1:
                 lines.append(RequestLine(day, item, RequestResult.AMBIGUOUS))
-            elif not (cell := matches[0][1]).free:
-                lines.append(RequestLine(day, item, RequestResult.ALREADY_BOOKED, matches[0][0], cell.owner_numero, cell.state))
-            else:
+            elif (cell := matches[0][1]).free:
                 line = RequestLine(day, item, RequestResult.TO_BOOK, matches[0][0])
                 lines.append(line)
                 groups[matches[0][0]].append(line)
+            elif cell.booked:
+                lines.append(RequestLine(day, item, RequestResult.ALREADY_BOOKED, matches[0][0], cell.owner_numero, cell.state))
+            elif cell.state is State.UNKNOWN:
+                lines.append(RequestLine(day, item, RequestResult.AMBIGUOUS, matches[0][0], cell.owner_numero, cell.state))
+            else:
+                lines.append(RequestLine(day, item, RequestResult.NOT_FREE, matches[0][0], cell.owner_numero, cell.state))
 
     outcome = Outcome("book", commit, Status.REJECTED, "", lines)
-    if blocked := [line for line in lines if line.result in {RequestResult.NOT_OFFERED, RequestResult.AMBIGUOUS}]:
+    if blocked := [line for line in lines if line.result in BLOCKING_RESULTS]:
         outcome.message = f"{len(blocked)} request(s) cannot be booked; nothing was sent"
         return outcome
     if not groups:
@@ -307,8 +314,10 @@ def cancel(client: Portal, days: list[date], items: list[Item], commit: bool = F
                 lines.append(RequestLine(day, item, RequestResult.NOT_OFFERED))
             elif len(matches) > 1:
                 lines.append(RequestLine(day, item, RequestResult.AMBIGUOUS))
-            elif (cell := matches[0][1]).free:
-                lines.append(RequestLine(day, item, RequestResult.NOT_BOOKED, matches[0][0]))
+            elif (cell := matches[0][1]).state is State.UNKNOWN:
+                lines.append(RequestLine(day, item, RequestResult.AMBIGUOUS, matches[0][0], cell.owner_numero, cell.state))
+            elif not cell.booked:
+                lines.append(RequestLine(day, item, RequestResult.NOT_BOOKED, matches[0][0], cell.owner_numero, cell.state))
             elif cell.owner_numero is None:
                 lines.append(RequestLine(day, item, RequestResult.AMBIGUOUS, matches[0][0], None, cell.state))
             else:
@@ -317,7 +326,7 @@ def cancel(client: Portal, days: list[date], items: list[Item], commit: bool = F
                 owners[str(int(cell.owner_numero))].append(line)
 
     outcome = Outcome("cancel", commit, Status.REJECTED, "", lines)
-    if blocked := [line for line in lines if line.result in {RequestResult.NOT_OFFERED, RequestResult.AMBIGUOUS}]:
+    if blocked := [line for line in lines if line.result in BLOCKING_RESULTS]:
         outcome.message = f"{len(blocked)} request(s) cannot be cancelled; nothing was sent"
         return outcome
     if not owners:
@@ -336,7 +345,7 @@ def _fresh_cells(client: Portal, key: str, lines: list[RequestLine], booked: boo
         action, period_id = client.open_reservation(key)
         planning = client.planning(action, period_id)
     cells = [planning.find(line.day, line.item) for line in lines]
-    if any(c is None or c.free != booked for c in cells):
+    if any(c is None or not (c.free if booked else c.booked) for c in cells):
         state = "free" if booked else "booked"
         raise PortalRefused(f"a requested slot is no longer {state} in group {key}")
     return action, [c for c in cells if c is not None]
